@@ -500,6 +500,11 @@ async function runAgents3To5(params: {
     estimatedCostIdr: criticResult.estimatedCostIdr,
   });
 
+  const trapCount = buyerResult.options.reduce(
+    (sum, opt) => sum + opt.deterministicFlags.length,
+    0
+  );
+
   emit?.({
     type: "tool_result",
     agentNumber: 5,
@@ -507,7 +512,10 @@ async function runAgents3To5(params: {
     toolName: "run_adversarial_critic",
     source: criticResult.llmSource,
     latencyMs: criticResult.latencyMs,
-    summaryId: criticResult.headlineChallengeId,
+    summaryId:
+      trapCount > 0
+        ? `Uji aturan keras selesai: ${trapCount} jebakan operasional terdeteksi pada kandidat pembeli (keyakinan ${criticResult.confidenceScore}%).`
+        : `Seluruh ${buyerResult.options.length} kandidat lolos uji jam buka dermaga, kapasitas, dan margin (keyakinan ${criticResult.confidenceScore}%).`,
     metrics: {
       verdict: criticResult.verdict,
       confidenceScore: criticResult.confidenceScore,
@@ -520,7 +528,10 @@ async function runAgents3To5(params: {
     agentNumber: 5,
     agentName: "Adversarial Critic",
     latencyMs: Date.now() - a5Start,
-    headlineId: criticResult.headlineChallengeId,
+    headlineId:
+      trapCount > 0
+        ? `Terdeteksi ${trapCount} peringatan operasional — lihat putusan Kritikus di bawah.`
+        : `Audit silang selesai — rekomendasi aman dikunci ke gerbang HITL.`,
     payload: {
       verdict: criticResult.verdict,
       recommendedBuyerId: criticResult.recommendedBuyerId,

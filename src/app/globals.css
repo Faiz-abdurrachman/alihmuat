@@ -1,26 +1,107 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface-ground: #f4f5f2;
+  --surface-panel: #ffffff;
+  --surface-recessed: #ebeee9;
+  --border-subtle: #dce1da;
+  --border-strong: #c2cbc0;
+
+  --ink-primary: #141d18;
+  --ink-secondary: #4a5850;
+  --ink-muted: #66756d;
+
+  --brand-emerald: #0f6e4a;
+  --brand-emerald-hover: #0b5639;
+  --brand-emerald-tint: #e8f5ef;
+  --brand-emerald-border: #a7dfc5;
+
+  --status-danger: #c82829;
+  --status-danger-tint: #fdf0f0;
+  --status-danger-border: #f2b8b8;
+
+  --status-amber: #b45309;
+  --status-amber-tint: #fef7e6;
+  --status-amber-border: #f2d08b;
+
+  --status-info: #1e4e79;
+  --status-info-tint: #eef4fa;
+  --status-info-border: #bfd6ec;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Leaflet operational map overrides */
+.leaflet-container {
+  font-family: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  background: #e9eeea;
+  z-index: 1;
+}
+
+.leaflet-tile-pane {
+  filter: saturate(0.78) contrast(0.98) brightness(1.03);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  border: 1px solid #dce1da;
+  box-shadow: 0 8px 24px -6px rgba(20, 29, 24, 0.16);
+  color: #141d18;
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.crisis-pulse-ring {
+  animation: pulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Clean print stylesheet for Revised Surat Jalan & Farmer Split Slip */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
 }
