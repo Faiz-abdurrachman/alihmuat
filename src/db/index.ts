@@ -193,9 +193,7 @@ export async function ensureDbReady(): Promise<{ db: AppDb; driver: DbDriverKind
   if (!globalForDb.__alihmuatBootstrapPromise) {
     globalForDb.__alihmuatBootstrapPromise = (async () => {
       if (container.driver === "pglite" && container.pglite) {
-        for (const stmt of BOOTSTRAP_STATEMENTS) {
-          await container.pglite.exec(stmt);
-        }
+        await container.pglite.exec(BOOTSTRAP_STATEMENTS.join(";\n"));
       } else if (container.driver === "postgres" && container.sqlClient) {
         for (const stmt of BOOTSTRAP_STATEMENTS) {
           await container.sqlClient.unsafe(stmt);
