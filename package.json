@@ -10,8 +10,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "eval:agent": "tsx scripts/eval-agent.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "verify": "pnpm typecheck && pnpm lint && pnpm test"
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm eval:agent"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",

@@ -951,12 +951,26 @@ export interface PartialReplanInput {
   requireImmediateUnload?: boolean;
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertValidRunId(runId: string): void {
+  if (!UUID_PATTERN.test(runId)) {
+    throw new HttpDomainError(
+      400,
+      "INVALID_RUN_ID",
+      "Format runId tidak valid (wajib UUID)."
+    );
+  }
+}
+
 export async function executePartialReplan(
   db: AppDb,
   input: PartialReplanInput,
   emit?: StreamEmitter,
   toolOpts?: ToolRuntimeOptions
 ): Promise<FullCrisisRunResult> {
+  assertValidRunId(input.runId);
   const start = Date.now();
 
   const [run] = await db
@@ -1139,6 +1153,7 @@ export async function executeHitlDispatch(
   db: AppDb,
   input: HitlDispatchInput
 ): Promise<HitlDispatchResult> {
+  assertValidRunId(input.runId);
   const [run] = await db
     .select()
     .from(crisisRuns)
@@ -1336,6 +1351,9 @@ export async function getRunWithAuditTrail(
   sessionId: string,
   runId: string
 ) {
+  if (!UUID_PATTERN.test(runId)) {
+    return null;
+  }
   const [run] = await db
     .select()
     .from(crisisRuns)
