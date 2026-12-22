@@ -7,7 +7,7 @@ import {
 } from "@/lib/agent/orchestrator";
 import {
   buildSessionCookieHeader,
-  checkAndIncrementRunQuota,
+  checkAndIncrementIpQuota,
   resolveOrCreateSandboxSession,
 } from "@/lib/session";
 
@@ -31,7 +31,7 @@ function formatSseFrame(event: AgentStreamEvent): string {
 }
 
 export async function POST(request: NextRequest) {
-  const { db, sessionId, judgeBypass } =
+  const { db, sessionId, judgeBypass, clientIp } =
     await resolveOrCreateSandboxSession(request);
 
   const rawBody = await request.json().catch(() => null);
@@ -47,13 +47,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const quota = await checkAndIncrementRunQuota(db, sessionId, judgeBypass);
+  const quota = await checkAndIncrementIpQuota(db, {
+    clientIp,
+    sessionId,
+    judgeBypass,
+  });
   if (!quota.allowed) {
     return NextResponse.json(
       {
         error: "RATE_LIMIT_EXCEEDED",
         message:
-          "Batas simulasi sesi publik tercapai. Gunakan tombol Reset Sandbox atau parameter ?demo_key= untuk juri.",
+          "Batas simulasi publik per jam tercapai. Gunakan parameter ?demo_key= untuk akses tanpa batas juri.",
       },
       { status: 429 }
     );

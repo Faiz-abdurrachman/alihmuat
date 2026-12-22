@@ -525,12 +525,15 @@ export default function AlihMuatCockpit() {
     );
 
     try {
+      const replanHeaders: HeadersInit = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      };
+      if (demoKey) replanHeaders["x-demo-key"] = demoKey;
+
       const res = await fetch(`/api/runs/${runId}/replan`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
+        headers: replanHeaders,
         body: JSON.stringify({
           idempotencyKey: `replan-${runId}-${Date.now()}`,
           managerName: params.managerName,
@@ -1037,6 +1040,7 @@ export default function AlihMuatCockpit() {
                 onSelectBuyer={(buyerId) => setSelectedBuyerId(buyerId)}
                 onApproveDispatch={handleApproveDispatch}
                 onPartialReplan={handlePartialReplan}
+                onRestartFullAnalysis={() => void handleStartCrisisRun()}
                 isSubmittingHitl={isSubmittingHitl}
                 isStreaming={isStreaming}
                 dispatchArtifacts={dispatchArtifacts}

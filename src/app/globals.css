@@ -7,10 +7,11 @@
   --surface-recessed: #ebeee9;
   --border-subtle: #dce1da;
   --border-strong: #c2cbc0;
+  --border-input: #8a968f;
 
   --ink-primary: #141d18;
   --ink-secondary: #4a5850;
-  --ink-muted: #66756d;
+  --ink-muted: #55635c;
 
   --brand-emerald: #0f6e4a;
   --brand-emerald-hover: #0b5639;
@@ -35,11 +36,26 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="range"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom Leaflet operational map overrides */
 .leaflet-container {
   font-family: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
   background: #e9eeea;
@@ -76,11 +92,12 @@
   }
 }
 
-.crisis-pulse-ring {
-  animation: pulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .crisis-pulse-ring {
+    animation: pulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
 }
 
-/* Clean print stylesheet for Revised Surat Jalan & Farmer Split Slip */
 @media print {
   @page {
     size: A4 portrait;

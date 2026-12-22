@@ -24,9 +24,7 @@ export interface ToolRuntimeOptions {
   llmTestHooks?: LlmTestHooks;
 }
 
-// ============================================================================
 // TOOL 1: fetch_live_weather (Open-Meteo 3s timeout + corridor cache fallback)
-// ============================================================================
 export const FetchLiveWeatherInputSchema = z.object({
   lat: z.number().min(-11).max(6),
   lng: z.number().min(95).max(141),
@@ -111,9 +109,7 @@ export async function fetchLiveWeatherTool(
   };
 }
 
-// ============================================================================
 // TOOL 2: compute_osrm_route (OSRM 2.0s timeout + corridor fallback)
-// ============================================================================
 export const ComputeOsrmRouteInputSchema = z.object({
   fromLat: z.number(),
   fromLng: z.number(),
@@ -196,9 +192,7 @@ export async function computeOsrmRouteTool(
   };
 }
 
-// ============================================================================
 // TOOL 3: calculate_q10_spoilage (Pure deterministic domain wrapper)
-// ============================================================================
 export const CalculateQ10SpoilageInputSchema = z.object({
   commodity: z.enum(["cabai_rawit", "tomat_segar", "ikan_tongkol"]),
   cargoMode: z.enum(["ambient", "iot_coldbox"]),
@@ -237,9 +231,7 @@ export function calculateQ10SpoilageTool(
   };
 }
 
-// ============================================================================
 // TOOL 4: query_secondary_buyers (Postgres SQL + parallel OSRM + economics.ts)
-// ============================================================================
 export const QuerySecondaryBuyersInputSchema = z.object({
   lat: z.number(),
   lng: z.number(),
@@ -415,9 +407,7 @@ export async function querySecondaryBuyersTool(
   };
 }
 
-// ============================================================================
 // TOOL 5: calculate_farmer_splits (Postgres farmer_lots + exact-integer Rp)
-// ============================================================================
 export const CalculateFarmerSplitsInputSchema = z.object({
   shipmentId: z.string().min(1),
   netRecoveryIdr: z.number().nonnegative(),
@@ -458,9 +448,7 @@ export async function calculateFarmerSplitsTool(
   };
 }
 
-// ============================================================================
 // TOOL 6: run_adversarial_critic (Deterministic hard rules + LLM stress-test)
-// ============================================================================
 export const AdversarialCriticSchema = z.object({
   verdict: z.enum([
     "PROCEED_WITH_RECOMMENDED",

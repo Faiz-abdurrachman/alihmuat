@@ -238,4 +238,107 @@ describe("5-Agent Orchestrator, Partial Re-Plan, Circuit Breaker & HTTP 403 HITL
     expect(route.distanceKm).toBeGreaterThan(20);
     expect(route.geometry.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("prevents concurrent TOCTOU double-dispatch races and rejects malformed runId UUIDs with 400", async () => {
+    const { db } = await ensureDbReady();
+    const { sessionId } = await provisionSandboxSession(db);
+
+    await expect(
+      executeHitlDispatch(db, {
+        sessionId,
+        runId: "not-a-valid-uuid",
+        decision: "APPROVE",
+        approvalConfirmed: true,
+        idempotencyKey: "k-invalid-uuid",
+        managerName: "Tester",
+      })
+    ).rejects.toMatchObject<Partial<HttpDomainError>>({
+      status: 400,
+      code: "INVALID_RUN_ID",
+    });
+
+    const run = await executeFullCrisisRun(
+      db,
+      { sessionId, shipmentId: `${sessionId}:bekasi_tomat_qc` },
+      undefined,
+      fastOfflineOpts
+    );
+
+    const optA = run.proposal.options[0];
+    const optB = run.proposal.options[1] ?? optA;
+
+    const [r1, r2] = await Promise.allSettled([
+      executeHitlDispatch(db, {
+        sessionId,
+        runId: run.runId,
+        decision: "APPROVE",
+        approvalConfirmed: true,
+        idempotencyKey: `race-a-${run.runId}`,
+        selectedBuyerId: optA.buyerId,
+        managerName: "Manager A",
+      }),
+      executeHitlDispatch(db, {
+        sessionId,
+        runId: run.runId,
+        decision: "APPROVE",
+        approvalConfirmed: true,
+        idempotencyKey: `race-b-${run.runId}`,
+        selectedBuyerId: optB.buyerId,
+        managerName: "Manager B",
+      }),
+    ]);
+
+    const fulfilled = [r1, r2].filter((r) => r.status === "fulfilled");
+    const rejected = [r1, r2].filter((r) => r.status === "rejected");
+
+    expect(fulfilled.length).toBe(1);
+    expect(rejected.length).toBe(1);
+    if (rejected[0]?.status === "rejected") {
+      expect(rejected[0].reason).toMatchObject({
+        status: 409,
+        code: "INVALID_STATE",
+      });
+    }
+  });
+
+  it("enforces PostgreSQL-backed hourly hashed-IP quota across sessions while permitting judge demo_key bypass", async () => {
+    const { checkAndIncrementIpQuota } = await import("@/lib/session");
+    const { db } = await ensureDbReady();
+    const { sessionId: s1 } = await provisionSandboxSession(db);
+    const { sessionId: s2 } = await provisionSandboxSession(db);
+    const testIp = `203.0.113.${Math.floor(Math.random() * 200) + 10}`;
+
+    // Limit = 2 across two different sandbox sessions from the same IP
+    const q1 = await checkAndIncrementIpQuota(db, {
+      clientIp: testIp,
+      sessionId: s1,
+      judgeBypass: false,
+      maxPerHour: 2,
+    });
+    const q2 = await checkAndIncrementIpQuota(db, {
+      clientIp: testIp,
+      sessionId: s2,
+      judgeBypass: false,
+      maxPerHour: 2,
+    });
+    const q3 = await checkAndIncrementIpQuota(db, {
+      clientIp: testIp,
+      sessionId: s2,
+      judgeBypass: false,
+      maxPerHour: 2,
+    });
+
+    expect(q1.allowed).toBe(true);
+    expect(q2.allowed).toBe(true);
+    expect(q3.allowed).toBe(false);
+
+    // Judge demo_key bypass always succeeds
+    const judge = await checkAndIncrementIpQuota(db, {
+      clientIp: testIp,
+      sessionId: s2,
+      judgeBypass: true,
+      maxPerHour: 2,
+    });
+    expect(judge.allowed).toBe(true);
+  });
 });

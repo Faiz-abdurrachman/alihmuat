@@ -8,6 +8,7 @@ import {
 } from "@/lib/agent/orchestrator";
 import {
   buildSessionCookieHeader,
+  checkAndIncrementIpQuota,
   resolveOrCreateSandboxSession,
 } from "@/lib/session";
 
@@ -15,7 +16,7 @@ const ReplanBodySchema = z.object({
   idempotencyKey: z.string().min(4).max(120).optional(),
   managerName: z.string().min(1).max(100).default("Manajer Operasional"),
   reason: z.string().min(1).max(300).default("Ubah kendala pembeli koridor"),
-  excludeBuyerIds: z.array(z.string()).default([]),
+  excludeBuyerIds: z.array(z.string().max(80)).max(20).default([]),
   maxExtraFuelIdr: z.number().positive().nullable().optional(),
   requireImmediateUnload: z.boolean().optional(),
   stream: z.boolean().optional(),
@@ -30,7 +31,8 @@ export async function POST(
   ctx: RouteContext<"/api/runs/[id]/replan">
 ) {
   const { id } = await ctx.params;
-  const { db, sessionId } = await resolveOrCreateSandboxSession(request);
+  const { db, sessionId, judgeBypass, clientIp } =
+    await resolveOrCreateSandboxSession(request);
 
   const rawBody = await request.json().catch(() => null);
   const parsed = ReplanBodySchema.safeParse(rawBody);
@@ -42,6 +44,22 @@ export async function POST(
         issues: parsed.error.issues,
       },
       { status: 400 }
+    );
+  }
+
+  const quota = await checkAndIncrementIpQuota(db, {
+    clientIp,
+    sessionId,
+    judgeBypass,
+  });
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: "RATE_LIMIT_EXCEEDED",
+        message:
+          "Batas simulasi publik per jam tercapai. Gunakan parameter ?demo_key= untuk akses tanpa batas juri.",
+      },
+      { status: 429 }
     );
   }
 

@@ -159,6 +159,12 @@ export const hitlApprovals = pgTable("hitl_approvals", {
   approvedAt: timestamp("approved_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const ipRateLimits = pgTable("ip_rate_limits", {
+  bucketKey: text("bucket_key").primaryKey(),
+  requestCount: integer("request_count").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const schema = {
   sandboxSessions,
   shipments,
@@ -167,4 +173,5 @@ export const schema = {
   crisisRuns,
   agentTraces,
   hitlApprovals,
+  ipRateLimits,
 };

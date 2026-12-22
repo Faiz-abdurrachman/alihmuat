@@ -123,6 +123,11 @@ const BOOTSTRAP_STATEMENTS = [
     reason_or_constraints TEXT NOT NULL,
     approved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `CREATE TABLE IF NOT EXISTS ip_rate_limits (
+    bucket_key TEXT PRIMARY KEY,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_shipments_session ON shipments(session_id)`,
   `CREATE INDEX IF NOT EXISTS idx_farmer_lots_shipment ON farmer_lots(shipment_id)`,
   `CREATE INDEX IF NOT EXISTS idx_crisis_runs_session ON crisis_runs(session_id)`,
@@ -149,8 +154,9 @@ function createDbContainer(): DbContainer {
     databaseUrl &&
     (databaseUrl.startsWith("postgres://") || databaseUrl.startsWith("postgresql://"))
   ) {
+    // Keep serverless connection pool lean for Neon/Supabase free-tier concurrency
     const sqlClient = postgres(databaseUrl, {
-      max: 10,
+      max: 3,
       idle_timeout: 20,
       connect_timeout: 10,
       prepare: false,
@@ -200,7 +206,7 @@ export async function ensureDbReady(): Promise<{ db: AppDb; driver: DbDriverKind
         }
       }
 
-      // Idempotent upsert of 14 West Java–Jabodetabek secondary corridor buyers
+      // Idempotent upsert of 14 West Java-Jabodetabek secondary corridor buyers
       for (const buyer of SEED_SECONDARY_BUYERS) {
         await container.db
           .insert(secondaryBuyers)
@@ -245,7 +251,10 @@ export async function ensureDbReady(): Promise<{ db: AppDb; driver: DbDriverKind
       }
 
       container.bootstrapped = true;
-    })();
+    })().catch((err) => {
+      globalForDb.__alihmuatBootstrapPromise = undefined;
+      throw err;
+    });
   }
 
   await globalForDb.__alihmuatBootstrapPromise;

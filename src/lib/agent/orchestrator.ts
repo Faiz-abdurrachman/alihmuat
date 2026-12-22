@@ -228,9 +228,7 @@ async function runAgents3To5(params: {
   let stepOrder = params.startingStepOrder;
   const profile = COMMODITY_PROFILES[shipment.commodity];
 
-  // =========================================================================
   // AGENT 3 — Secondary Buyer Orchestrator (Postgres SQL + Parallel OSRM)
-  // =========================================================================
   const a3Start = Date.now();
   emit?.({
     type: "agent_start",
@@ -316,9 +314,7 @@ async function runAgents3To5(params: {
     },
   });
 
-  // =========================================================================
   // AGENT 4 — Fair-Split & Dispatch Auditor (Exact-Integer Rp + LLM phrasing)
-  // =========================================================================
   const a4Start = Date.now();
   emit?.({
     type: "agent_start",
@@ -448,9 +444,7 @@ async function runAgents3To5(params: {
     },
   });
 
-  // =========================================================================
   // AGENT 5 — Adversarial Critic (Hard Rules + LLM Stress-Test)
-  // =========================================================================
   const a5Start = Date.now();
   emit?.({
     type: "agent_start",
@@ -626,9 +620,7 @@ export async function executeFullCrisisRun(
   let stepOrder = 1;
   const profile = COMMODITY_PROFILES[shipment.commodity];
 
-  // =========================================================================
   // AGENT 1 — Weather & Route Sentinel (Parallel Open-Meteo + OSRM + LLM #1)
-  // =========================================================================
   const a1Start = Date.now();
   emit?.({
     type: "agent_start",
@@ -797,9 +789,7 @@ export async function executeFullCrisisRun(
     },
   });
 
-  // =========================================================================
   // AGENT 2 — Spoilage & Margin Hedger (100% Deterministic Q10 Math)
-  // =========================================================================
   const a2Start = Date.now();
   emit?.({
     type: "agent_start",
@@ -1287,6 +1277,32 @@ export async function executeHitlDispatch(
   const cleanManager = input.managerName.trim();
   const cleanIdempotencyKey = input.idempotencyKey.trim();
 
+  // Atomically claim the AWAITING_HUMAN_APPROVAL -> DISPATCHED transition so
+  // concurrent requests with different idempotency keys cannot double-dispatch.
+  const claimed = await db
+    .update(crisisRuns)
+    .set({
+      state: "DISPATCHED",
+      selectedOptionId: selectedOption.buyerId,
+      updatedAt: approvedAt,
+    })
+    .where(
+      and(
+        eq(crisisRuns.id, run.id),
+        eq(crisisRuns.sessionId, input.sessionId),
+        eq(crisisRuns.state, "AWAITING_HUMAN_APPROVAL")
+      )
+    )
+    .returning();
+
+  if (claimed.length === 0) {
+    throw new HttpDomainError(
+      409,
+      "INVALID_STATE",
+      "Permintaan dispatch bersaing dengan persetujuan lain yang lebih dahulu memproses run ini."
+    );
+  }
+
   await db.insert(hitlApprovals).values({
     id: approvalId,
     runId: run.id,
@@ -1299,15 +1315,6 @@ export async function executeHitlDispatch(
       input.note?.trim() || `Disetujui menuju ${selectedOption.buyerName}`,
     approvedAt,
   });
-
-  await db
-    .update(crisisRuns)
-    .set({
-      state: "DISPATCHED",
-      selectedOptionId: selectedOption.buyerId,
-      updatedAt: approvedAt,
-    })
-    .where(eq(crisisRuns.id, run.id));
 
   await db
     .update(shipments)

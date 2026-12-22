@@ -1,9 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 import { executeHitlDispatch, HttpDomainError } from "@/lib/agent/orchestrator";
 import {
   buildSessionCookieHeader,
   resolveOrCreateSandboxSession,
 } from "@/lib/session";
+
+const DispatchBodySchema = z.object({
+  decision: z.string().max(40).optional(),
+  approvalConfirmed: z.boolean().optional(),
+  idempotencyKey: z.string().max(120).optional(),
+  selectedBuyerId: z.string().max(80).optional(),
+  managerName: z.string().max(100).optional(),
+  note: z.string().max(300).optional(),
+});
 
 export async function POST(
   request: NextRequest,
@@ -12,26 +22,29 @@ export async function POST(
   const { id } = await ctx.params;
   const { db, sessionId } = await resolveOrCreateSandboxSession(request);
 
-  const body = (await request.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
+  const rawBody = await request.json().catch(() => ({}));
+  const parsed = DispatchBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: "INVALID_PAYLOAD",
+        message: "Format parameter dispatch melebihi batas atau tidak valid.",
+        issues: parsed.error.issues,
+      },
+      { status: 400 }
+    );
+  }
 
   try {
     const result = await executeHitlDispatch(db, {
       sessionId,
       runId: id,
-      decision: typeof body.decision === "string" ? body.decision : undefined,
-      approvalConfirmed: body.approvalConfirmed === true,
-      idempotencyKey:
-        typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined,
-      selectedBuyerId:
-        typeof body.selectedBuyerId === "string"
-          ? body.selectedBuyerId
-          : undefined,
-      managerName:
-        typeof body.managerName === "string" ? body.managerName : undefined,
-      note: typeof body.note === "string" ? body.note : undefined,
+      decision: parsed.data.decision,
+      approvalConfirmed: parsed.data.approvalConfirmed === true,
+      idempotencyKey: parsed.data.idempotencyKey,
+      selectedBuyerId: parsed.data.selectedBuyerId,
+      managerName: parsed.data.managerName,
+      note: parsed.data.note,
     });
 
     const response = NextResponse.json(result, { status: 200 });

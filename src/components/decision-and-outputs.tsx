@@ -46,6 +46,7 @@ interface DecisionAndOutputsProps {
     managerName: string;
     reason: string;
   }) => Promise<void>;
+  onRestartFullAnalysis?: () => void;
   isSubmittingHitl: boolean;
   isStreaming: boolean;
   dispatchArtifacts: DispatchArtifacts | null;
@@ -60,6 +61,7 @@ export default function DecisionAndOutputs({
   onSelectBuyer,
   onApproveDispatch,
   onPartialReplan,
+  onRestartFullAnalysis,
   isSubmittingHitl,
   isStreaming,
   dispatchArtifacts,
@@ -153,7 +155,29 @@ export default function DecisionAndOutputs({
 
         {/* Option Rows */}
         <div className="divide-y divide-[var(--border-subtle)]">
-          {proposal.options.map((opt) => {
+          {proposal.options.length === 0 ? (
+            <div className="p-4 text-xs text-[var(--ink-secondary)]">
+              <p className="font-semibold text-[var(--ink-primary)]">
+                Seluruh pembeli koridor untuk komoditas ini telah dikecualikan.
+              </p>
+              <p className="mt-1">
+                Tidak ada kandidat tersisa pada Re-Plan v{proposal.version}. Jalankan
+                ulang analisis untuk membuka kembali seluruh 14 pembeli koridor.
+              </p>
+              {onRestartFullAnalysis && (
+                <button
+                  type="button"
+                  disabled={isStreaming}
+                  onClick={onRestartFullAnalysis}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-emerald)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--brand-emerald-hover)] disabled:opacity-45"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ulangi Analisis Tanpa Pengecualian
+                </button>
+              )}
+            </div>
+          ) : (
+            proposal.options.map((opt) => {
             const isSelected = opt.buyerId === activeBuyerId;
             const isRecommended = opt.buyerId === proposal.recommendedBuyerId;
             const critique = proposal.critic.optionCritiques.find(
@@ -247,15 +271,19 @@ export default function DecisionAndOutputs({
                 </div>
               </button>
             );
-          })}
+          })
+          )}
         </div>
 
         {/* Inline HITL Sign-Off & Partial Re-Plan Controls */}
         {runState === "AWAITING_HUMAN_APPROVAL" && (
           <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-ground)] p-4">
             {errorBanner && (
-              <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-tint)] px-3 py-2 text-xs text-[var(--status-danger)]">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
+              <div
+                role="alert"
+                className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-tint)] px-3 py-2 text-xs text-[var(--status-danger)]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
                 <span>{errorBanner}</span>
               </div>
             )}
@@ -273,11 +301,11 @@ export default function DecisionAndOutputs({
                   type="text"
                   value={managerName}
                   onChange={(e) => setManagerName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-white px-3 py-2 text-xs text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-emerald)]/20"
+                  className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-white px-3 py-2 text-xs text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-emerald)]/20"
                 />
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-[var(--ink-primary)]">
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--border-input)] bg-white px-3 py-2 text-xs text-[var(--ink-primary)]">
                 <input
                   type="checkbox"
                   checked={approvalConfirmed}
@@ -312,7 +340,7 @@ export default function DecisionAndOutputs({
                   }}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--brand-emerald)] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-emerald-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+                  <CheckCircle2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                   {isSubmittingHitl
                     ? "Menandatangani & Mengunci..."
                     : "Setujui & Kirim Instruksi Alih Muat"}
@@ -327,15 +355,14 @@ export default function DecisionAndOutputs({
                     }
                     setShowReplanForm((prev) => !prev);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] disabled:opacity-45"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-input)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] disabled:opacity-45"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                   Tolak &amp; Partial Re-Plan
                 </button>
               </div>
             </div>
 
-            {/* Inline Partial Re-Plan Drawer (Skips Agents 1–2, Reruns ONLY Agents 3–5!) */}
             {showReplanForm && (
               <div className="mt-3 rounded-lg border border-[var(--status-amber-border)] bg-white p-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -359,11 +386,12 @@ export default function DecisionAndOutputs({
                           <button
                             key={`ex-${opt.buyerId}`}
                             type="button"
+                            aria-pressed={checked}
                             onClick={() => toggleExclude(opt.buyerId)}
                             className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                               checked
                                 ? "border-[var(--status-danger-border)] bg-[var(--status-danger-tint)] text-[var(--status-danger)]"
-                                : "border-[var(--border-subtle)] bg-[var(--surface-ground)] text-[var(--ink-secondary)]"
+                                : "border-[var(--border-input)] bg-[var(--surface-ground)] text-[var(--ink-secondary)]"
                             }`}
                           >
                             {checked ? "Dikecualikan: " : ""}
@@ -375,7 +403,7 @@ export default function DecisionAndOutputs({
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <label className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] px-2.5 py-2 text-[11px] text-[var(--ink-primary)]">
+                    <label className="flex items-center gap-2 rounded-md border border-[var(--border-input)] px-2.5 py-2 text-[11px] text-[var(--ink-primary)]">
                       <input
                         type="checkbox"
                         checked={requireImmediate}
@@ -385,24 +413,36 @@ export default function DecisionAndOutputs({
                       Hanya dermaga buka langsung (0j antre)
                     </label>
 
-                    <input
-                      type="number"
-                      min={100000}
-                      step={100000}
-                      placeholder="Batas biaya logistik (Rp, opsional)"
-                      value={maxLogisticsRp}
-                      onChange={(e) => setMaxLogisticsRp(e.target.value)}
-                      className="rounded-md border border-[var(--border-strong)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none"
-                    />
+                    <div>
+                      <label htmlFor="replan-max-logistics" className="sr-only">
+                        Batas biaya logistik (Rp, opsional)
+                      </label>
+                      <input
+                        id="replan-max-logistics"
+                        type="number"
+                        min={100000}
+                        step={100000}
+                        placeholder="Batas biaya logistik (Rp, opsional)"
+                        value={maxLogisticsRp}
+                        onChange={(e) => setMaxLogisticsRp(e.target.value)}
+                        className="w-full rounded-md border border-[var(--border-input)] px-2.5 py-2 font-mono text-[11px] text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-emerald)]/20"
+                      />
+                    </div>
                   </div>
 
-                  <input
-                    type="text"
-                    value={replanReason}
-                    onChange={(e) => setReplanReason(e.target.value)}
-                    placeholder="Alasan penolakan untuk dicatat di log audit HITL"
-                    className="w-full rounded-md border border-[var(--border-strong)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none"
-                  />
+                  <div>
+                    <label htmlFor="replan-reason-input" className="sr-only">
+                      Alasan penolakan untuk log audit HITL
+                    </label>
+                    <input
+                      id="replan-reason-input"
+                      type="text"
+                      value={replanReason}
+                      onChange={(e) => setReplanReason(e.target.value)}
+                      placeholder="Alasan penolakan untuk dicatat di log audit HITL"
+                      className="w-full rounded-md border border-[var(--border-input)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--brand-emerald)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-emerald)]/20"
+                    />
+                  </div>
 
                   <button
                     type="button"
@@ -431,12 +471,17 @@ export default function DecisionAndOutputs({
         )}
       </div>
 
-      {/* 3 Operational Output Tabs (Live Preview of Farmer Split + Unlocked WA & Surat Jalan on Dispatch) */}
       {(dispatchArtifacts || activeSplit) && (
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-          <div className="no-print flex border-b border-[var(--border-subtle)] px-2 pt-2">
+          <div
+            role="tablist"
+            aria-label="Artefak Operasional Pengalihan"
+            className="no-print flex border-b border-[var(--border-subtle)] px-2 pt-2"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeOutputTab === "whatsapp"}
               onClick={() => setActiveOutputTab("whatsapp")}
               className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
                 activeOutputTab === "whatsapp"
@@ -444,11 +489,13 @@ export default function DecisionAndOutputs({
                   : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               WA Sopir
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeOutputTab === "surat_jalan"}
               onClick={() => setActiveOutputTab("surat_jalan")}
               className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
                 activeOutputTab === "surat_jalan"
@@ -456,11 +503,13 @@ export default function DecisionAndOutputs({
                   : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               Surat Jalan Revisi
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeOutputTab === "petani"}
               onClick={() => setActiveOutputTab("petani")}
               className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
                 activeOutputTab === "petani"
@@ -468,7 +517,7 @@ export default function DecisionAndOutputs({
                   : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Users className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               Slip Petani ({activeSplit?.lines.length ?? 0})
             </button>
           </div>

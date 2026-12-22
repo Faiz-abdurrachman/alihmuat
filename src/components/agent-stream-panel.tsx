@@ -75,7 +75,11 @@ export default function AgentStreamPanel({
         </div>
       </div>
 
-      <ol className="divide-y divide-[var(--border-subtle)]">
+      <ol
+        aria-live="polite"
+        aria-label="Status eksekusi 5 agen AI"
+        className="divide-y divide-[var(--border-subtle)]"
+      >
         {steps.map((step) => {
           return (
             <li key={step.agentNumber} className="px-4 py-2.5">

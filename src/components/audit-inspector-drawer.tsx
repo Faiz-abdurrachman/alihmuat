@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldAlert, Terminal, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatSourceBadge } from "@/lib/format";
 import type { RunAuditResponse } from "@/types/cockpit";
 
@@ -25,6 +25,19 @@ export default function AuditInspectorDrawer({
     body: unknown;
   } | null>(null);
   const [isProbing, setIsProbing] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -61,11 +74,14 @@ export default function AuditInspectorDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Inspektor Audit & Log Tool"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-[var(--brand-emerald)]" />
+            <Terminal className="h-4 w-4 text-[var(--brand-emerald)]" aria-hidden="true" />
             <div>
               <h2 className="text-sm font-bold text-[var(--ink-primary)]">
                 Inspektor Audit &amp; Tool Logs (Mode Juri)
@@ -77,12 +93,13 @@ export default function AuditInspectorDrawer({
             </div>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Tutup inspektor"
-            className="rounded-lg p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--surface-recessed)]"
+            className="rounded-lg p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--surface-recessed)] focus-visible:outline-2 focus-visible:outline-[var(--brand-emerald)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
