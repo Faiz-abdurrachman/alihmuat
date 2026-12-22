@@ -58,9 +58,15 @@ const SentinelBriefSchema = z.object({
 });
 
 const DispatchNoteSchema = z.object({
-  driverInstructionId: z.string(),
-  buyerNegotiationOpeningId: z.string(),
-  farmerCommunicationNoteId: z.string(),
+  driverInstructionId: z
+    .string()
+    .describe("1-2 kalimat instruksi WhatsApp Bahasa Indonesia yang praktis untuk sopir truk (BUKAN kode ID)."),
+  buyerNegotiationOpeningId: z
+    .string()
+    .describe("1-2 kalimat pesan pembuka sopan Bahasa Indonesia untuk PIC pembeli sekunder (BUKAN kode ID)."),
+  farmerCommunicationNoteId: z
+    .string()
+    .describe("1-2 kalimat penjelasan transparansi bagi hasil Bahasa Indonesia untuk petani/nelayan (BUKAN kode ID)."),
 });
 
 export interface RunTelemetry {
@@ -378,6 +384,20 @@ async function runAgents3To5(params: {
       : "Tidak ada lot petani untuk dibagi.",
   });
 
+  // Launch Agent 4 dispatch phrasing and Agent 5 Adversarial Critic concurrently
+  // to stay well under the <=12s full-run and <=5s partial-replan budgets.
+  const a5Start = Date.now();
+  const criticPromise = runAdversarialCriticTool(
+    {
+      commodityName: profile.name,
+      tonnageKg: shipment.tonnageKg,
+      currentHourWib,
+      spoilage: telemetry.spoilage,
+      options: buyerResult.options,
+    },
+    toolOpts
+  );
+
   const dispatchLlm = await runStructuredLlm({
     schema: DispatchNoteSchema,
     system:
@@ -404,7 +424,7 @@ async function runAgents3To5(params: {
         ? `Pengalihan muatan menyelamatkan sekitar Rp ${primarySplit.totalSavedIdr.toLocaleString("id-ID")} untuk ${primarySplit.lines.length} petani/nelayan dibandingkan menunggu kemacetan; slip bagi hasil proporsional terlampir.`
         : "Menunggu persetujuan manajer operasional.",
     }),
-    timeoutMs: 6500,
+    timeoutMs: 8000,
     testHooks: toolOpts?.llmTestHooks,
   });
 
@@ -444,8 +464,7 @@ async function runAgents3To5(params: {
     },
   });
 
-  // AGENT 5 — Adversarial Critic (Hard Rules + LLM Stress-Test)
-  const a5Start = Date.now();
+  // Agent 5: Adversarial Critic (hard rules + LLM stress-test)
   emit?.({
     type: "agent_start",
     agentNumber: 5,
@@ -454,16 +473,7 @@ async function runAgents3To5(params: {
       "Menguji silang jam buka dermaga, risiko susut antre, kapasitas, dan jebakan margin sebelum kunci HITL.",
   });
 
-  const criticResult = await runAdversarialCriticTool(
-    {
-      commodityName: profile.name,
-      tonnageKg: shipment.tonnageKg,
-      currentHourWib,
-      spoilage: telemetry.spoilage,
-      options: buyerResult.options,
-    },
-    toolOpts
-  );
+  const criticResult = await criticPromise;
 
   await persistTrace(db, {
     runId,
@@ -730,32 +740,14 @@ export async function executeFullCrisisRun(
       ? (input.iotBoxTempOverrideC ?? shipment.cargoTempC)
       : null;
 
-  const sentinelLlm = await runStructuredLlm({
-    schema: SentinelBriefSchema,
-    system:
-      "Anda adalah Weather & Route Sentinel pada sistem logistik pangan segar AlihMuat Indonesia. Buat ringkasan krisis sangat singkat (maksimal 1–2 kalimat per field) dalam Bahasa Indonesia profesional.",
-    prompt: JSON.stringify({
-      triggerLabel,
-      triggerType,
-      commodity: profile.name,
-      tonnageKg: shipment.tonnageKg,
-      weatherTempC: weather.temperatureC,
-      weatherLabel: weather.weatherLabelId,
-      delayHours,
-      cargoMode: shipment.cargoMode,
-      iotBoxTempC: iotBoxTempUsedC,
-      originalDest: shipment.destName,
-    }),
-    fallbackBuilder: () => ({
-      severityHeadlineId: `Krisis ${profile.name} (${shipment.tonnageKg.toLocaleString("id-ID")} kg): ${triggerLabel}.`,
-      routeImpactSummaryId: `Truk tertahan di koridor dengan estimasi tunda ${delayHours} jam menuju ${shipment.destName}; kondisi cuaca ${weather.temperatureC}°C (${weather.weatherLabelId}).`,
-      urgencyActionId:
-        shipment.cargoMode === "iot_coldbox"
-          ? `Suhu box pendingin melonjak ke ${iotBoxTempUsedC}°C — segera hitung laju pembusukan Q10 dan cari cold hub terdekat.`
-          : `Panas terpal di atas ${ambientTempUsedC}°C mempercepat respirasi muatan — segera evaluasi pengalihan ke pembeli koridor.`,
-    }),
-    timeoutMs: 6500,
-    testHooks: toolOpts?.llmTestHooks,
+  const briefStart = Date.now();
+  const sentinelBrief = SentinelBriefSchema.parse({
+    severityHeadlineId: `Krisis ${profile.name} (${shipment.tonnageKg.toLocaleString("id-ID")} kg): ${triggerLabel}.`,
+    routeImpactSummaryId: `Truk tertahan di koridor dengan estimasi tunda ${delayHours} jam menuju ${shipment.destName} (sisa ${triggerToOriginalDestRoute.distanceKm} km); cuaca lapangan ${weather.temperatureC}°C (${weather.weatherLabelId}).`,
+    urgencyActionId:
+      shipment.cargoMode === "iot_coldbox"
+        ? `Suhu box pendingin melonjak ke ${iotBoxTempUsedC}°C — segera hitung laju pembusukan Q10 dan cari cold hub terdekat.`
+        : `Panas terpal di atas ${ambientTempUsedC}°C mempercepat respirasi muatan — segera evaluasi pengalihan ke pembeli koridor.`,
   });
 
   await persistTrace(db, {
@@ -764,17 +756,15 @@ export async function executeFullCrisisRun(
     stepOrder: stepOrder++,
     agentName: "Weather & Route Sentinel",
     toolName: "synthesize_crisis_brief",
-    source: sentinelLlm.source,
-    inputJson: { triggerType, delayHours, model: sentinelLlm.modelName },
-    outputJson: {
-      ...sentinelLlm.data,
-      failoverTriggered: sentinelLlm.failoverTriggered,
-      failoverReason: sentinelLlm.failoverReason ?? null,
+    source: "deterministic_domain",
+    inputJson: {
+      triggerType,
+      delayHours,
+      weatherTempC: weather.temperatureC,
+      remainingDistanceKm: triggerToOriginalDestRoute.distanceKm,
     },
-    latencyMs: sentinelLlm.latencyMs,
-    tokensIn: sentinelLlm.tokensIn,
-    tokensOut: sentinelLlm.tokensOut,
-    estimatedCostIdr: sentinelLlm.estimatedCostIdr,
+    outputJson: sentinelBrief,
+    latencyMs: Date.now() - briefStart,
   });
 
   emit?.({
@@ -782,10 +772,10 @@ export async function executeFullCrisisRun(
     agentNumber: 1,
     agentName: "Weather & Route Sentinel",
     latencyMs: Date.now() - a1Start,
-    headlineId: sentinelLlm.data.severityHeadlineId,
+    headlineId: sentinelBrief.severityHeadlineId,
     payload: {
       weather,
-      sentinelBrief: sentinelLlm.data,
+      sentinelBrief,
     },
   });
 
@@ -868,7 +858,7 @@ export async function executeFullCrisisRun(
     originToTriggerRoute,
     triggerToOriginalDestRoute,
     spoilage: spoilageRes.result,
-    sentinelBrief: sentinelLlm.data,
+    sentinelBrief,
     ambientTempUsedC,
     iotBoxTempUsedC,
   };

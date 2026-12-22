@@ -73,7 +73,7 @@ Seluruh perhitungan fisika pascapanen (kinetika $Q_{10}$), biaya logistik per km
 | Pengujian | Vitest, `tsx` | MIT |
 
 ### Pengungkapan Transparan Penggunaan AI (Sesuai Ketentuan Tech League 2026/27)
-- **Model AI Runtime di Aplikasi:** `gemini-3.5-flash-lite` (utama) dan `gpt-5-mini` (failover otomatis saat 429/timeout) melalui Vercel AI SDK; tanpa model deprecated `gemini-2.5-*`.
+- **Model AI Runtime di Aplikasi:** `gemini-3.5-flash-lite` (utama, `thinkingLevel: minimal`), `gpt-5-mini` (failover lintas penyedia bila `OPENAI_API_KEY` aktif), dan `gemini-3.1-flash-lite` (failover intra-Google saat lonjakan 503) melalui Vercel AI SDK; tanpa model deprecated `gemini-2.5-*`.
 - **Asisten Pengembangan:** Proses perancangan arsitektur, pengujian, dan dokumentasi dibantu oleh *AI coding assistant* (Google Antigravity / Gemini) di bawah kendali, verifikasi, dan kepemilikan penuh tim pengembang.
 - **Data Sintetis & Publik:** Seluruh data pengiriman, 39 lot petani/nelayan, dan 14 pembeli koridor merupakan data sintetis yang dikalibrasi terhadap rentang harga publik Bapanas/PIHPS dan parameter pascapanen FAO/IPB.
 

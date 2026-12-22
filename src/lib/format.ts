@@ -40,6 +40,8 @@ export function formatSourceBadge(source: string): {
       return { label: "Q10 Deterministik", tone: "deterministic" };
     case "gemini_3_5_flash_lite":
       return { label: "Gemini 3.5 Flash Lite", tone: "ai" };
+    case "gemini_3_1_flash_lite":
+      return { label: "Gemini 3.1 Flash Lite (Failover)", tone: "ai" };
     case "gpt_5_mini":
       return { label: "GPT-5 Mini (Failover)", tone: "ai" };
     case "corridor_weather_fallback":

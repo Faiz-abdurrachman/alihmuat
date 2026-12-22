@@ -456,18 +456,30 @@ export const AdversarialCriticSchema = z.object({
     "NO_SAFE_OPTION",
   ]),
   confidenceScore: z.number().min(0).max(100),
-  headlineChallengeId: z.string(),
-  recommendedBuyerId: z.string(),
+  headlineChallengeId: z
+    .string()
+    .describe(
+      "Ringkasan 1-2 kalimat peringatan kritis dalam Bahasa Indonesia profesional untuk manajer operasional (BUKAN kode slug atau ID)."
+    ),
+  recommendedBuyerId: z
+    .string()
+    .describe("buyerId persis dari salah satu candidateOptions yang hasBlocker=false."),
   optionCritiques: z.array(
     z.object({
       optionLabel: z.enum(["A", "B", "C"]),
       buyerId: z.string(),
       status: z.enum(["APPROVED_SAFE", "WARNING_TRAP", "REJECTED_BLOCKER"]),
-      critiqueId: z.string(),
+      critiqueId: z
+        .string()
+        .describe(
+          "1 kalimat kritik operasional ringkas dalam Bahasa Indonesia (BUKAN kode slug)."
+        ),
       riskTags: z.array(z.string()),
     })
   ),
-  operatorChecklistId: z.array(z.string()),
+  operatorChecklistId: z
+    .array(z.string())
+    .describe("Tepat 3 langkah cek lapangan singkat dalam Bahasa Indonesia."),
 });
 
 export type AdversarialCriticOutput = z.infer<typeof AdversarialCriticSchema> & {
@@ -589,7 +601,7 @@ export async function runAdversarialCriticTool(
       candidateOptions: compactSummary,
     }),
     fallbackBuilder: buildDeterministicFallback,
-    timeoutMs: 7000,
+    timeoutMs: 8500,
     testHooks: opts?.llmTestHooks,
   });
 
@@ -622,15 +634,19 @@ export async function runAdversarialCriticTool(
       ])
     );
 
+    const rawCritique = existing?.critiqueId?.trim() ?? "";
+    const isValidProse = (text: string) =>
+      text.length >= 20 && /\s/.test(text) && !/^[A-Z0-9_-]+$/.test(text);
+
     return {
       optionLabel: opt.optionLabel,
       buyerId: opt.buyerId,
       status: enforcedStatus,
-      critiqueId:
-        existing?.critiqueId ??
-        (opt.deterministicFlags.length > 0
+      critiqueId: isValidProse(rawCritique)
+        ? rawCritique
+        : opt.deterministicFlags.length > 0
           ? opt.deterministicFlags.map((f) => f.summaryId).join(" ")
-          : `Aman untuk bongkar segera pada ${opt.arrivalLabelWib}.`),
+          : `Aman untuk bongkar segera pada ${opt.arrivalLabelWib}.`,
       riskTags: mergedTags.length > 0 ? mergedTags : ["VERIFIED_OK"],
     };
   });
@@ -642,8 +658,17 @@ export async function runAdversarialCriticTool(
         ? "CAUTION_REVIEW_FLAGS"
         : llmRes.data.verdict;
 
+  const rawHeadline = llmRes.data.headlineChallengeId.trim();
+  const safeHeadlineChallengeId =
+    rawHeadline.length >= 20 &&
+    /\s/.test(rawHeadline) &&
+    !/^[A-Z0-9_-]+$/.test(rawHeadline)
+      ? rawHeadline
+      : buildDeterministicFallback().headlineChallengeId;
+
   return {
     ...llmRes.data,
+    headlineChallengeId: safeHeadlineChallengeId,
     verdict: finalVerdict,
     recommendedBuyerId: safeRecommendedBuyerId,
     optionCritiques: mergedCritiques,

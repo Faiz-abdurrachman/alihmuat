@@ -4,16 +4,19 @@ import { generateText, Output } from "ai";
 import type { z } from "zod";
 
 export const PRIMARY_LLM_MODEL = "gemini-3.5-flash-lite";
+export const SECONDARY_GOOGLE_MODEL = "gemini-3.1-flash-lite";
 export const FALLBACK_LLM_MODEL = "gpt-5-mini";
 
 const USD_TO_IDR = 16_500;
 const MODEL_RATES_USD_PER_1M: Record<string, { in: number; out: number }> = {
   [PRIMARY_LLM_MODEL]: { in: 0.3, out: 2.5 },
+  [SECONDARY_GOOGLE_MODEL]: { in: 0.25, out: 1.5 },
   [FALLBACK_LLM_MODEL]: { in: 0.25, out: 2.0 },
 };
 
 export type LlmSource =
   | "gemini_3_5_flash_lite"
+  | "gemini_3_1_flash_lite"
   | "gpt_5_mini"
   | "deterministic_synthesis_fallback";
 
@@ -61,7 +64,8 @@ async function callModelStructured<T>(
   schema: z.ZodType<T>,
   system: string,
   prompt: string,
-  timeoutMs: number
+  timeoutMs: number,
+  maxRetries = 1
 ): Promise<{ data: T; tokensIn: number; tokensOut: number }> {
   const model =
     provider === "google" ? google(modelName) : openai(modelName);
@@ -71,8 +75,19 @@ async function callModelStructured<T>(
     system,
     prompt,
     output: Output.object({ schema }),
-    maxRetries: 0,
+    maxRetries,
     abortSignal: AbortSignal.timeout(timeoutMs),
+    ...(provider === "google"
+      ? {
+          providerOptions: {
+            google: {
+              thinkingConfig: {
+                thinkingLevel: "minimal",
+              },
+            },
+          },
+        }
+      : {}),
   });
 
   const parsed = schema.parse(result.output);
@@ -84,10 +99,10 @@ async function callModelStructured<T>(
 
 /**
  * Circuit-breaker structured LLM invoker:
- * 1. Primary: Gemini 3.5 Flash Lite (Paid Tier-1, 8s timeout)
- * 2. Failover: GPT-5 Mini (on 429 / timeout / network failure)
- * 3. Deterministic Synthesis Fallback: strictly schema-validated & transparently tagged
- *    when API keys are unset or both providers are unavailable.
+ * 1. Primary: Gemini 3.5 Flash Lite (thinkingLevel=minimal, 1 fast retry inside timeout)
+ * 2. Cross-Provider Failover: GPT-5 Mini (when OPENAI_API_KEY is configured)
+ * 3. Intra-Google Failover: Gemini 3.1 Flash Lite (guards against transient per-model 503 bursts)
+ * 4. Deterministic Synthesis Fallback: strictly schema-validated & transparently tagged
  */
 export async function runStructuredLlm<T>(
   req: StructuredLlmRequest<T>
@@ -124,7 +139,8 @@ export async function runStructuredLlm<T>(
         req.schema,
         req.system,
         req.prompt,
-        timeoutMs
+        timeoutMs,
+        1
       );
       return {
         data: res.data,
@@ -146,7 +162,7 @@ export async function runStructuredLlm<T>(
     }
   }
 
-  // Attempt 2: Circuit-Breaker Failover to GPT-5 Mini
+  // Attempt 2: Cross-Provider Circuit-Breaker Failover to GPT-5 Mini
   if (hasOpenAiKey || req.testHooks?.simulateFallbackData !== undefined) {
     try {
       if (req.testHooks?.simulateFallbackData !== undefined) {
@@ -169,7 +185,8 @@ export async function runStructuredLlm<T>(
         req.schema,
         req.system,
         req.prompt,
-        timeoutMs
+        timeoutMs,
+        0
       );
       return {
         data: res.data,
@@ -195,7 +212,45 @@ export async function runStructuredLlm<T>(
     }
   }
 
-  // Attempt 3: Deterministic Offline Synthesis Fallback (transparently labeled)
+  // Attempt 3: Intra-Google Failover to Gemini 3.1 Flash Lite on transient per-model 503 spikes
+  if (hasGoogleKey && !req.testHooks?.simulatePrimaryError) {
+    try {
+      const res = await callModelStructured(
+        "google",
+        SECONDARY_GOOGLE_MODEL,
+        req.schema,
+        req.system,
+        req.prompt,
+        Math.min(timeoutMs, 6500),
+        0
+      );
+      return {
+        data: res.data,
+        source: "gemini_3_1_flash_lite",
+        modelName: SECONDARY_GOOGLE_MODEL,
+        failoverTriggered: true,
+        failoverReason: primaryErrorMsg ?? "Primary Gemini model unavailable",
+        latencyMs: Date.now() - start,
+        tokensIn: res.tokensIn,
+        tokensOut: res.tokensOut,
+        estimatedCostIdr: estimateCostIdr(
+          SECONDARY_GOOGLE_MODEL,
+          res.tokensIn,
+          res.tokensOut
+        ),
+      };
+    } catch (secondaryErr) {
+      const secMsg =
+        secondaryErr instanceof Error
+          ? secondaryErr.message
+          : "Secondary Gemini failed";
+      primaryErrorMsg = primaryErrorMsg
+        ? `${primaryErrorMsg}; gemini-3.1: ${secMsg}`
+        : secMsg;
+    }
+  }
+
+  // Attempt 4: Deterministic Offline Synthesis Fallback (transparently labeled)
   return {
     data: req.schema.parse(req.fallbackBuilder()),
     source: "deterministic_synthesis_fallback",
