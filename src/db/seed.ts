@@ -30,68 +30,69 @@ export async function provisionSandboxSession(
     });
   }
 
-  let shipmentCount = 0;
-  let farmerLotCount = 0;
+  const shipmentRows = SEED_SCENARIOS.map((scenario) => ({
+    id: `${sessionId}:${scenario.scenarioKey}`,
+    sessionId,
+    scenarioKey: scenario.scenarioKey,
+    code: scenario.code,
+    title: scenario.title,
+    description: scenario.description,
+    driverName: scenario.driverName,
+    driverPhone: scenario.driverPhone,
+    vehiclePlate: scenario.vehiclePlate,
+    commodity: scenario.commodity,
+    tonnageKg: scenario.tonnageKg,
+    originName: scenario.originName,
+    originLat: scenario.originLat,
+    originLng: scenario.originLng,
+    destName: scenario.destName,
+    destLat: scenario.destLat,
+    destLng: scenario.destLng,
+    baselineValueIdr: scenario.baselineValueIdr,
+    cargoMode: scenario.cargoMode,
+    cargoTempC: scenario.cargoTempC,
+    defaultTriggerType: scenario.defaultTriggerType,
+    defaultTriggerLat: scenario.defaultTriggerLat,
+    defaultTriggerLng: scenario.defaultTriggerLng,
+    defaultTriggerLabel: scenario.defaultTriggerLabel,
+    defaultDelayHours: scenario.defaultDelayHours,
+    defaultHourWib: scenario.defaultHourWib,
+    defaultPriorSpoilagePct: scenario.defaultPriorSpoilagePct,
+    defaultQcPenaltyPct: scenario.defaultQcPenaltyPct,
+    status: "IN_TRANSIT" as const,
+  }));
 
-  for (const scenario of SEED_SCENARIOS) {
+  const farmerLotRows = SEED_SCENARIOS.flatMap((scenario) => {
     const shipmentId = `${sessionId}:${scenario.scenarioKey}`;
+    return scenario.farmerLots.map((lot, idx) => ({
+      id: `${shipmentId}:lot-${String(idx + 1).padStart(2, "0")}`,
+      shipmentId,
+      farmerName: lot.farmerName,
+      village: lot.village,
+      weightKg: lot.weightKg,
+      sharePct: Number(((lot.weightKg / scenario.tonnageKg) * 100).toFixed(2)),
+    }));
+  });
+
+  if (shipmentRows.length > 0) {
     await db
       .insert(shipments)
-      .values({
-        id: shipmentId,
-        sessionId,
-        scenarioKey: scenario.scenarioKey,
-        code: scenario.code,
-        title: scenario.title,
-        description: scenario.description,
-        driverName: scenario.driverName,
-        driverPhone: scenario.driverPhone,
-        vehiclePlate: scenario.vehiclePlate,
-        commodity: scenario.commodity,
-        tonnageKg: scenario.tonnageKg,
-        originName: scenario.originName,
-        originLat: scenario.originLat,
-        originLng: scenario.originLng,
-        destName: scenario.destName,
-        destLat: scenario.destLat,
-        destLng: scenario.destLng,
-        baselineValueIdr: scenario.baselineValueIdr,
-        cargoMode: scenario.cargoMode,
-        cargoTempC: scenario.cargoTempC,
-        defaultTriggerType: scenario.defaultTriggerType,
-        defaultTriggerLat: scenario.defaultTriggerLat,
-        defaultTriggerLng: scenario.defaultTriggerLng,
-        defaultTriggerLabel: scenario.defaultTriggerLabel,
-        defaultDelayHours: scenario.defaultDelayHours,
-        defaultHourWib: scenario.defaultHourWib,
-        defaultPriorSpoilagePct: scenario.defaultPriorSpoilagePct,
-        defaultQcPenaltyPct: scenario.defaultQcPenaltyPct,
-        status: "IN_TRANSIT",
-      })
+      .values(shipmentRows)
       .onConflictDoNothing({ target: shipments.id });
-
-    shipmentCount += 1;
-
-    for (let idx = 0; idx < scenario.farmerLots.length; idx += 1) {
-      const lot = scenario.farmerLots[idx];
-      const sharePct = Number(((lot.weightKg / scenario.tonnageKg) * 100).toFixed(2));
-      const lotId = `${shipmentId}:lot-${String(idx + 1).padStart(2, "0")}`;
-      await db
-        .insert(farmerLots)
-        .values({
-          id: lotId,
-          shipmentId,
-          farmerName: lot.farmerName,
-          village: lot.village,
-          weightKg: lot.weightKg,
-          sharePct,
-        })
-        .onConflictDoNothing({ target: farmerLots.id });
-      farmerLotCount += 1;
-    }
   }
 
-  return { sessionId, shipmentCount, farmerLotCount };
+  if (farmerLotRows.length > 0) {
+    await db
+      .insert(farmerLots)
+      .values(farmerLotRows)
+      .onConflictDoNothing({ target: farmerLots.id });
+  }
+
+  return {
+    sessionId,
+    shipmentCount: shipmentRows.length,
+    farmerLotCount: farmerLotRows.length,
+  };
 }
 
 export async function resetSandboxSession(

@@ -201,16 +201,31 @@ export async function ensureDbReady(): Promise<{ db: AppDb; driver: DbDriverKind
       if (container.driver === "pglite" && container.pglite) {
         await container.pglite.exec(BOOTSTRAP_STATEMENTS.join(";\n"));
       } else if (container.driver === "postgres" && container.sqlClient) {
-        for (const stmt of BOOTSTRAP_STATEMENTS) {
-          await container.sqlClient.unsafe(stmt);
+        let alreadyBootstrapped = false;
+        try {
+          const check = await container.sqlClient.unsafe(
+            "SELECT COUNT(*)::int AS cnt FROM secondary_buyers"
+          );
+          if (Number(check?.[0]?.cnt ?? 0) >= SEED_SECONDARY_BUYERS.length) {
+            alreadyBootstrapped = true;
+          }
+        } catch {
+          alreadyBootstrapped = false;
         }
+
+        if (alreadyBootstrapped) {
+          container.bootstrapped = true;
+          return;
+        }
+
+        await container.sqlClient.unsafe(BOOTSTRAP_STATEMENTS.join(";\n"));
       }
 
-      // Idempotent upsert of 14 West Java-Jabodetabek secondary corridor buyers
-      for (const buyer of SEED_SECONDARY_BUYERS) {
-        await container.db
-          .insert(secondaryBuyers)
-          .values({
+      // Idempotent batch insert of 14 West Java-Jabodetabek secondary corridor buyers
+      await container.db
+        .insert(secondaryBuyers)
+        .values(
+          SEED_SECONDARY_BUYERS.map((buyer) => ({
             id: buyer.id,
             name: buyer.name,
             type: buyer.type,
@@ -227,28 +242,9 @@ export async function ensureDbReady(): Promise<{ db: AppDb; driver: DbDriverKind
             contactName: buyer.contactName,
             contactPhone: buyer.contactPhone,
             notes: buyer.notes ?? "",
-          })
-          .onConflictDoUpdate({
-            target: secondaryBuyers.id,
-            set: {
-              name: buyer.name,
-              type: buyer.type,
-              lat: buyer.lat,
-              lng: buyer.lng,
-              openHour: buyer.openHour,
-              closeHour: buyer.closeHour,
-              maxTonnageKg: buyer.maxTonnageKg,
-              acceptedCommodities: buyer.acceptedCommodities,
-              priceFactor: buyer.priceFactor,
-              gradeDiscountPct: buyer.gradeDiscountPct,
-              storageFeeIdr: buyer.storageFeeIdr,
-              address: buyer.address,
-              contactName: buyer.contactName,
-              contactPhone: buyer.contactPhone,
-              notes: buyer.notes ?? "",
-            },
-          });
-      }
+          }))
+        )
+        .onConflictDoNothing({ target: secondaryBuyers.id });
 
       container.bootstrapped = true;
     })().catch((err) => {

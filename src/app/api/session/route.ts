@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { crisisRuns, farmerLots, secondaryBuyers, shipments } from "@/db/schema";
 import {
@@ -22,19 +22,33 @@ export async function GET(request: NextRequest) {
       .limit(10),
   ]);
 
-  const shipmentsWithLots = await Promise.all(
-    sessionShipments.map(async (s) => {
-      const lots = await db
-        .select()
-        .from(farmerLots)
-        .where(eq(farmerLots.shipmentId, s.id));
-      return {
-        ...s,
-        farmerCount: lots.length,
-        farmerLots: lots,
-      };
-    })
-  );
+  const shipmentIds = sessionShipments.map((s) => s.id);
+  const allLots =
+    shipmentIds.length > 0
+      ? await db
+          .select()
+          .from(farmerLots)
+          .where(inArray(farmerLots.shipmentId, shipmentIds))
+      : [];
+
+  const lotsByShipment = new Map<string, typeof allLots>();
+  for (const lot of allLots) {
+    const bucket = lotsByShipment.get(lot.shipmentId);
+    if (bucket) {
+      bucket.push(lot);
+    } else {
+      lotsByShipment.set(lot.shipmentId, [lot]);
+    }
+  }
+
+  const shipmentsWithLots = sessionShipments.map((s) => {
+    const lots = lotsByShipment.get(s.id) ?? [];
+    return {
+      ...s,
+      farmerCount: lots.length,
+      farmerLots: lots,
+    };
+  });
 
   // Preserve canonical 1-2-3 scenario order
   const orderMap: Record<string, number> = {
