@@ -12,6 +12,8 @@ import {
   resolveOrCreateSandboxSession,
 } from "@/lib/session";
 
+export const maxDuration = 60;
+
 const ReplanBodySchema = z.object({
   idempotencyKey: z.string().min(4).max(120).optional(),
   managerName: z.string().min(1).max(100).default("Manajer Operasional"),

@@ -11,6 +11,8 @@ import {
   resolveOrCreateSandboxSession,
 } from "@/lib/session";
 
+export const maxDuration = 60;
+
 const CreateRunBodySchema = z.object({
   shipmentId: z.string().min(1),
   triggerType: z
