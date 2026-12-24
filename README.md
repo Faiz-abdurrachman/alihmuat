@@ -81,9 +81,9 @@ Seluruh perhitungan fisika pascapanen (kinetika $Q_{10}$), biaya logistik per km
 
 ## 5. Demo Live & Kredensial Akses Juri
 
-- **Live URL:** *(Akan diisi setelah deploy Vercel — aktif tanpa login hingga ≥ 19 Januari 2027)*
-- **Akses Publik (Tanpa Login):** Cukup buka URL utama; server otomatis membuat sesi sandbox UUID terisolasi (`httpOnly` cookie) berisi 3 skenario siap klik.
-- **Kunci Akses Unlimited Juri:** Tambahkan query parameter `?demo_key=techleague-ipb-2026` pada URL (atau header `x-demo-key`) untuk melewati batas kuota publik.
+- **Live URL (Publik, Tanpa Login):** [`https://alihmuat.vercel.app`](https://alihmuat.vercel.app) *(aktif hingga ≥ 19 Januari 2027)*
+- **Akses Publik (Tanpa Login):** Cukup buka URL utama; server otomatis membuat sesi sandbox UUID terisolasi (`httpOnly` cookie) berisi 3 skenario siap klik di PostgreSQL Neon (Singapore).
+- **Kunci Akses Unlimited Juri:** Buka [`https://alihmuat.vercel.app/?demo_key=techleague-ipb-2026`](https://alihmuat.vercel.app/?demo_key=techleague-ipb-2026) (atau kirim header `x-demo-key: techleague-ipb-2026`) untuk melewati batas kuota publik.
 - **Cara Uji Cepat 60 Detik:**
   1. Pilih **Skenario 1** → klik **Jalankan Analisis 5 Agen**.
   2. Amati peta merah→hijau, kurva Q10, dan **Putusan Adversarial Critic** (menangkap jebakan jam buka dermaga 06:00 WIB).
